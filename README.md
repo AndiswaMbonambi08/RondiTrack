@@ -53,13 +53,13 @@ Cycle-close previews and the scheduled close use the same arrears calculation lo
 
 ### Clients share an API contract
 
-TypeScript types are generated from the OpenAPI document. A strict compile check helps detect differences between client expectations and API response types.
+The project contains TypeScript types generated from the OpenAPI document and a standalone strict compile check. Coverage is not complete: the Next.js README documents handwritten types for newer history/activity endpoints because its schema has not been regenerated. Keep generated schemas and handwritten types aligned with endpoint changes.
 
 ## Repository structure
 
 ```text
-Domain/                 Entities and business rules
-Infrastructure/         EF Core context, repositories and migrations
+RondiTrack.Domain/      Entities and business rules
+RondiTrack.Infrastructure/ EF Core context, repositories and migrations
 Endpoints/              API endpoints
 Authorization/          Permission policies and handlers
 Services/               Application services
@@ -138,19 +138,41 @@ Development seed accounts use fictional data and the `SEED_DEMO_PASSWORD` you co
 | lindiwe@example.com | Inactive account |
 | admin@example.com | Platform administrator |
 
-### Run a web client
+### Run the React client
 
-In a separate terminal, choose one client:
+With the API running on port 8080:
 
 ```bash
 cd web
-# Or: cd web-next
 npm install
 npm run generate:api
 npm run dev
 ```
 
-Keep the API running while generating types. Configure allowed browser origins through `Cors:AllowedOrigins` to match your local client origin.
+The generation script fetches OpenAPI from `http://localhost:8080`. Adjust the script if you use another API port. Configure `Cors:AllowedOrigins` to match the React client origin.
+
+### Run the Next.js client
+
+```bash
+cd web-next
+npm install
+```
+
+Copy `.env.example` to `.env.local`. Set `API_BASE_URL` to the running API address, for example `http://localhost:8080` when using the default Compose port. The example file currently uses port 5051, so check it against your actual configuration.
+
+Generate a session secret locally:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+Put the generated value in `SESSION_SECRET` inside `.env.local`. Do not commit this file or share the secret.
+
+```bash
+npm run dev
+```
+
+There is no `generate:api` script in the Next.js package. Its own README documents handwritten types for newer history/activity endpoints.
 
 ## Suggested demonstration
 
@@ -188,7 +210,14 @@ npm run verify
 
 The project includes backend unit and integration tests, frontend tests, and generated-type checks. Testcontainers-based integration tests require Docker. Consult the current CI run for execution results rather than treating a test count as proof of correctness.
 
-The documented CI workflow builds and tests the application and builds the Docker image only after tests pass.
+The current CI workflow defines:
+
+- A .NET restore, Release build and backend test job.
+- Next.js linting, type checks and Vitest runs in UTC and Africa/Johannesburg.
+- A Playwright end-to-end job after the backend and Next.js checks succeed.
+- A Docker-image build gated on backend tests only, not the Next.js or end-to-end jobs.
+
+The workflow does not explicitly run the React `web/` test suite or the standalone `clients/typescript` verification command. These are manual checks until added to CI. Workflow configuration is not evidence that the latest run passed.
 
 ## Diagnostics
 
@@ -206,8 +235,8 @@ Telemetry export is configured through `OTEL_EXPORTER_OTLP_ENDPOINT`. Any unauth
 - Concurrent refreshes from separate browser tabs can trigger reuse detection and sign the user out.
 - The invite-code guessing endpoint needs rate limiting.
 - Login rate limiting by IP can affect users sharing a network.
-- Rate limits and idempotency storage require review for multi-instance deployment.
-- User storage still includes an in-memory component mirrored to the database; moving it fully to EF Core remains outstanding.
+- Rate limiting requires review for multi-instance deployment. Idempotency records already use the PostgreSQL-backed `EfIdempotencyStore`; concurrent-request and recovery behaviour still deserve testing.
+- User persistence has two sources of truth: `MirroringUserRepository` reads from memory and inserts a database copy, but does not mirror updates or deletes. Authentication reads credentials from the database. Moving user management fully to EF Core is a priority.
 - Proof-of-payment files are stored in the database, up to 5 MB each.
 - Test database isolation needs review for tests that do not use Testcontainers.
 - Before-and-after query-plan evidence for the paging index has not yet been captured.
@@ -220,7 +249,7 @@ This project needs further engineering and review before handling real users or 
 - Disable development seed data and public API documentation as appropriate.
 - Configure HTTPS, trusted proxy handling and allowed origins.
 - Use a secret manager instead of local environment files.
-- Review shared storage for rate limits and duplicate-request handling.
+- Review shared rate limiting and test concurrent duplicate-request handling with the existing PostgreSQL-backed idempotency store.
 - Run migrations as a controlled deployment step.
 - Resolve user-persistence and deletion-lifecycle limitations.
 - Review upload validation, access control, retention and backup procedures.
@@ -229,7 +258,7 @@ This project needs further engineering and review before handling real users or 
 
 ## Screenshots and captured examples
 
-The following images are retained from the original README. They are captured examples, not a substitute for running the current application and tests.
+Existing image references below were checked against the repository tree during the static review. They are captured examples, not a substitute for running the current application and tests. Missing screenshots are preserved as comments rather than displayed as broken images.
 
 ### API error responses
 
@@ -241,13 +270,13 @@ The following images are retained from the original README. They are captured ex
 
 ### Payout tracing
 
-![Payout trace: payout.process with its SQL spans nested beneath it](docs/payout-trace.png)
+![Payout trace: payout.process with its SQL spans nested beneath it](docs/screenshots/payout-trace.png)
 
 ### Mobile layouts
 
-![360 px, light theme](docs/screenshots/360-light.png)
+<!-- Screenshot pending upload: ![360 px, light theme](docs/screenshots/360-light.png) -->
 
-![360 px, dark theme](docs/screenshots/360-dark.png)
+<!-- Screenshot pending upload: ![360 px, dark theme](docs/screenshots/360-dark.png) -->
 
 ### Query cache after sign-out
 
@@ -257,13 +286,14 @@ The following images are retained from the original README. They are captured ex
 
 With cleanup:
 
-![Console with the timer cleanup in place](docs/screenshots/strictmode-with-cleanup.png)
+<!-- Screenshot pending upload: ![Console with the timer cleanup in place](docs/screenshots/strictmode-with-cleanup.png) -->
 
 Without cleanup:
 
-![Console with the cleanup removed: two live timers per countdown](docs/screenshots/strictmode-without-cleanup.png)
+<!-- Screenshot pending upload: ![Console with the cleanup removed: two live timers per countdown](docs/screenshots/strictmode-without-cleanup.png) -->
 
 ## Project scope
 
 RondiTrack is a practical exploration of full-stack .NET development and the trade-offs involved in modelling a real-world group savings workflow. The focus is on understandable business rules, testable behaviour and documenting what still needs improvement.
+
 
